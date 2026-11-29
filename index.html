@@ -53,6 +53,8 @@
   #cerr, #perr { color: #ff8fa8; font-size: 13px; min-height: 1.2em; }
   .leaflet-control-scale-line { font-size: 12px; font-weight: 700; color: #10202c; background: rgba(255, 255, 255, .85); border: 2px solid #10202c; border-top: none; padding: 2px 6px; }
   #rpanel td, #rpanel th { padding: 4px 4px; }
+  #cfix { position: absolute; left: 2px; top: calc(100% + 126px); width: 78px; text-align: center; font-size: 11px; font-weight: 600; color: #fff;
+          background: rgba(16, 32, 44, .92); border-radius: 9px; padding: 2px 0; pointer-events: none; }
   #hud.alt #cx { color: #ffb300; font-weight: 700; }
   button:active { filter: brightness(1.25); }
   .leaflet-bottom { bottom: 62px; }
@@ -101,6 +103,7 @@
   <button id="binfo" aria-label="Instructions and limits">?</button>
   <button id="bmap">Map: Street</button>
   <button id="comp" aria-label="Compass and north settings"><span id="cneedle"></span><span id="ctext">off</span></button>
+  <div id="cfix"></div>
   <div class="row" id="rowr"><span class="k">ROUTE</span><span class="v mono" id="rv"></span></div>
 </div>
 
@@ -130,11 +133,10 @@
 <div id="cdlg" class="dlg">
   <form id="cform" autocomplete="off">
     <button type="button" id="ctog">Start compass</button>
-    <div class="note">The dial shows the direction the top of the phone points, from <b>magnetic</b> north (M). Hold the phone flat, away from metal. Expect errors of 10° or more: check against a real compass before trusting it.</div>
-    <label for="cdecl">Magnetic declination where you are, in degrees – east positive, west negative. Take it from your map's margin or an official calculator. Leave empty if unknown.</label>
-    <input id="cdecl" class="mono" inputmode="text" spellcheck="false">
+    <div class="note">The dial shows where the top of the phone points: from grid north (G), which matches the grid on the map, and from magnetic north (M), the raw compass reading. The needle points to true north. The line under the dial, M→G, is the correction the app applies. Hold the phone flat, away from metal; expect errors of 10° or more from the phone itself.</div>
     <div class="note" id="cinfo"></div>
-    <div class="note">With a declination set, the dial also shows the grid bearing (G) and the route table gains a magnetic column.</div>
+    <label for="cdecl">Optional – your own magnetic declination in degrees, east positive, west negative. Leave empty to use the calculated value (recommended).</label>
+    <input id="cdecl" class="mono" inputmode="text" spellcheck="false">
     <div id="cerr"></div>
     <div class="btns"><button type="button" id="ccancel">Cancel</button><button type="submit" class="on">Save</button></div>
   </form>
@@ -177,7 +179,7 @@
       <li><b>Datum.</b> Check whether the app is on WGS84 or ED50 before you read, type or pass on a reference. The same reference on the wrong datum can be about 200 m away. ED50 values are good to about 10 m at best.</li>
       <li><b>Map content.</b> The maps are made by volunteers. Paths may be missing, misplaced or impassable. Contours are coarse; cliffs, gullies and small features may not show.</li>
       <li><b>Hazards are not shown.</b> The maps do not show mines or unexploded ordnance, military or restricted areas, private land, weather, snow, river levels or closures. Get that information from the local authorities before you go.</li>
-      <li><b>Routes.</b> Legs are straight lines between waypoints and ignore height. Real walking distance and effort are greater. Bearings are from grid north unless the column is marked M. Magnetic bearings are only as good as the declination you entered.</li>
+      <li><b>Routes.</b> Legs are straight lines between waypoints and ignore height. Real walking distance and effort are greater. Bearings marked G are from grid north; those marked M are magnetic, for a hand compass. The magnetic correction is calculated from a world model for your position and date. It is an estimate: local rock, iron and power lines can pull a real compass further.</li>
       <li><b>Compass.</b> The phone's compass is easily thrown off by metal, magnets, cases and poor calibration, and can be wrong by 10° or more without warning. Treat it as a rough check, never as your compass.</li>
       <li><b>No offline map.</b> Both maps need a data connection. Without signal the app still opens and shows the grid, your position and your route, but the map behind them may be blank. Do not plan on having a map out of coverage. The topographic map comes from a volunteer service that may be unavailable.</li>
       <li><b>Battery.</b> GPS drains it. A flat phone is no map at all.</li>
@@ -194,7 +196,7 @@
       <li><b>Route.</b> Add waypoints by tapping the map, from the crosshair or from a typed list. The table gives leg distance, grid bearing and running total.</li>
       <li><b>+ Polar</b> (in the route panel). Adds a waypoint at a bearing and distance from the last one – or from your position if the route is empty.</li>
       <li><b>Map.</b> Switches between the street map and the topographic map with contours.</li>
-      <li><b>Compass dial.</b> Tap it to start the compass. Tap it again while it is running for the settings: stop, magnetic declination, and how far grid north is from true north where you are.</li>
+      <li><b>Compass dial.</b> Tap it to start the compass. It shows your heading from grid north (G) and magnetic north (M); the line under it shows the correction applied between the two, worked out for where you are. Tap again while it is running for details and to stop it.</li>
       <li><b>Scale bar.</b> Bottom left of the map; it changes as you zoom.</li>
       <li><b>?</b> Opens this page again.</li>
     </ul>
@@ -215,6 +217,7 @@
 
 <script src="vendor/leaflet.js"></script>
 <script src="geo.js"></script>
+<script src="wmm.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -98,7 +98,7 @@
   }
 
   map.on('move', updateCentre);
-  map.on('moveend', () => { drawGrid(); const c = map.getCenter(); store.set('view', [c.lat, c.lng, map.getZoom()]); });
+  map.on('moveend', () => { drawGrid(); compUi(); const c = map.getCenter(); store.set('view', [c.lat, c.lng, map.getZoom()]); });
 
   /* ---------- Tap for a reference ---------- */
   function popupFor(latlng, title) {
@@ -128,7 +128,7 @@
       dot = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#1976d2', fillOpacity: 1, interactive: false }).addTo(map);
     } else { dot.setLatLng(ll); ring.setLatLng(ll).setRadius(acc); }
     if (follow) map.setView(ll, Math.max(map.getZoom(), 16), { animate: true });
-    routeHud();
+    routeHud(); compUi();
   }
   function onErr(err) {
     const why = err.code === 1 ? 'Location permission denied' : err.code === 2 ? 'No position available' : 'Position timed out';
@@ -175,11 +175,15 @@
   /* ---------- Compass, magnetic declination, grid convergence ----------
      Three norths: grid (the grid lines), true (the meridian) and magnetic (the compass).
        convergence = direction of grid north measured from true north, east positive – computed here;
-       declination = direction of magnetic north measured from true north, east positive – entered by the user.
+       declination = direction of magnetic north measured from true north, east positive – calculated from the
+                     World Magnetic Model for the position and today's date, unless the user has set a value.
      So: true = grid + convergence = magnetic + declination. */
-  let decl = store.get('decl', null), compOn = false, heading = null, hs = 0, hc = 0, compTimer = 0;
+  let declUser = store.get('decl', null), compOn = false, heading = null, hs = 0, hc = 0, compTimer = 0;
   const norm = d => ((d % 360) + 360) % 360;
   const fmtB = d => String(Math.round(norm(d)) % 360).padStart(3, '0') + '°';
+  const sgn = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1) + '°';
+  const yearNow = (() => { const t = new Date(), y = t.getUTCFullYear(); return y + (t - Date.UTC(y, 0, 1)) / (365.25 * 864e5); })();
+  const declAt = (lat, lon) => declUser !== null ? declUser : Wmm.declination(lat, lon, yearNow);
   const num = t => { const v = String(t).trim().replace(',', '.').replace('−', '-'); return v === '' ? NaN : Number(v); };
   function conv(lat, lon) {
     const z = D.zoneOf(lat, lon), u = D.toUTM(lat, lon, z), p = D.fromUTM(z, u.e, u.n + 1000);
@@ -187,11 +191,11 @@
   }
   function refPos() { if (lastFix) return [lastFix.lat, lastFix.lng]; const c = map.getCenter(); return [c.lat, c.lng]; }
   function compUi() {
+    const p = refPos(), d = declAt(p[0], p[1]), fix = d - conv(p[0], p[1]);     // fix: magnetic -> grid
     $('comp').classList.toggle('on', compOn && heading !== null);
-    $('cneedle').style.transform = 'rotate(' + (heading === null ? 0 : -heading) + 'deg)';   // needle points to magnetic north
-    let t = !compOn ? 'off' : heading === null ? '…' : fmtB(heading) + ' M';
-    if (compOn && heading !== null && decl !== null) { const p = refPos(); t += '\n' + fmtB(heading + decl - conv(p[0], p[1])) + ' G'; }
-    $('ctext').textContent = t;
+    $('cneedle').style.transform = 'rotate(' + (heading === null ? 0 : -(heading + d)) + 'deg)';   // needle points to true north
+    $('ctext').textContent = !compOn ? 'off' : heading === null ? '…' : fmtB(heading + fix) + ' G\n' + fmtB(heading) + ' M';
+    $('cfix').textContent = 'M→G ' + sgn(fix) + (declUser !== null ? ' *' : '') + (yearNow >= Wmm.validTo ? ' !' : '');
   }
   function onOri(ev) {
     let h = null;
@@ -223,8 +227,12 @@
   $('comp').addEventListener('click', () => { if (compOn) openComp(''); else compStart(); });
   function openComp(msg) {
     const p = refPos(), c = conv(p[0], p[1]);
-    $('cdecl').value = decl === null ? '' : decl; $('cerr').textContent = msg; $('ctog').textContent = compOn ? 'Stop compass' : 'Start compass';
-    $('cinfo').textContent = 'Grid convergence here (' + D.name + ', ' + (lastFix ? 'your position' : 'map centre') + '): grid north is ' + Math.abs(c).toFixed(1) + '° ' + (c >= 0 ? 'east' : 'west') + ' of true north. Calculated by the app.';
+    const dm = Wmm.declination(p[0], p[1], yearNow), ew = v => Math.abs(v).toFixed(1) + '° ' + (v >= 0 ? 'east' : 'west');
+    $('cdecl').value = declUser === null ? '' : declUser; $('cerr').textContent = msg; $('ctog').textContent = compOn ? 'Stop compass' : 'Start compass';
+    $('cinfo').textContent = 'At ' + (lastFix ? 'your position' : 'the map centre') + ', today: magnetic north is ' + ew(dm) + ' of true north (' + Wmm.name +
+      '); grid north (' + D.name + ') is ' + ew(c) + ' of true north. Correction applied, magnetic to grid: ' + sgn(declAt(p[0], p[1]) - c) + '.' +
+      (declUser !== null ? ' Your own declination of ' + sgn(declUser) + ' is in use instead of the calculated one.' : '') +
+      (yearNow >= Wmm.validTo ? ' WARNING: the magnetic model expired in ' + Wmm.validTo + '; the app needs updating.' : '');
     $('cdlg').classList.add('show');
   }
   $('ctog').addEventListener('click', () => { closeComp(); if (compOn) compStop(); else compStart(); });
@@ -233,7 +241,7 @@
     ev.preventDefault();
     const raw = $('cdecl').value.trim(), v = num(raw);
     if (raw !== '' && !(Math.abs(v) <= 30)) { $('cerr').textContent = 'Enter a number between -30 and 30, or leave empty'; return; }
-    decl = raw === '' ? null : v; store.set('decl', decl); closeComp(); compUi(); renderPanel();
+    declUser = raw === '' ? null : v; store.set('decl', declUser); closeComp(); compUi(); renderPanel();
   });
   compUi();
 
@@ -251,7 +259,7 @@
     const rows = route.map((p, i) => {
       const d = i ? G.distance(route[i - 1][0], route[i - 1][1], p[0], p[1]) : 0; tot += d;
       return { i: i, ref: mgrs({ lat: p[0], lng: p[1] }), d: d, b: i ? fmtB(gridBrg(route[i - 1], p)) : '',
-        m: i && decl !== null ? fmtB(gridBrg(route[i - 1], p) + conv(route[i - 1][0], route[i - 1][1]) - decl) : '', cum: tot };
+        m: i ? fmtB(gridBrg(route[i - 1], p) + conv(route[i - 1][0], route[i - 1][1]) - declAt(route[i - 1][0], route[i - 1][1])) : '', cum: tot };
     });
     return { rows: rows, tot: tot };
   }
@@ -277,9 +285,9 @@
   function renderPanel() {
     const L = legs();
     $('rhint').style.display = route.length ? 'none' : 'block';
-    $('rtab').innerHTML = !route.length ? '' : '<tr><th>#</th><th>Grid</th><th>Leg</th><th>Brg G</th>' + (decl !== null ? '<th>Brg M</th>' : '') + '<th>Total</th></tr>' +
+    $('rtab').innerHTML = !route.length ? '' : '<tr><th>#</th><th>Grid</th><th>Leg</th><th>Brg G</th><th>Brg M</th><th>Total</th></tr>' +
       L.rows.map(r => '<tr><td>' + (r.i + 1) + '</td><td class="mono">' + r.ref + '</td><td>' + (r.i ? fmtD(r.d) : '–') + '</td><td>' +
-        (r.i ? r.b : '–') + '</td>' + (decl !== null ? '<td>' + (r.i ? r.m : '–') + '</td>' : '') + '<td>' + fmtD(r.cum) + '</td></tr>').join('');
+        (r.i ? r.b : '–') + '</td><td>' + (r.i ? r.m : '–') + '</td><td>' + fmtD(r.cum) + '</td></tr>').join('');
     routeHud(L); liftCredit();
   }
   // The map credit must stay visible: keep it above the bottom bar and, when open, the route panel.
@@ -321,7 +329,6 @@
   const closePolar = () => { $('pdlg').classList.remove('show'); $('pb').blur(); $('pd').blur(); };
   $('rpolar').addEventListener('click', () => {
     $('perr').textContent = ''; $('pfrom').textContent = 'From ' + polarOrigin().label + '. Grid: ' + D.name + '.';
-    $('pref').options[1].disabled = decl === null; if (decl === null) $('pref').value = 'G';
     $('pdlg').classList.add('show'); $('pb').focus();
   });
   $('pcancel').addEventListener('click', closePolar);
@@ -330,7 +337,7 @@
     const b = num($('pb').value), d = num($('pd').value), o = polarOrigin();
     if (!(b >= 0 && b <= 360)) { $('perr').textContent = 'Bearing must be between 0 and 360'; return; }
     if (!(d > 0 && d <= 100000)) { $('perr').textContent = 'Distance must be between 1 m and 100 km'; return; }
-    const gb = ($('pref').value === 'M' && decl !== null ? b + decl - conv(o.p[0], o.p[1]) : b) * Math.PI / 180;
+    const gb = ($('pref').value === 'M' ? b + declAt(o.p[0], o.p[1]) - conv(o.p[0], o.p[1]) : b) * Math.PI / 180;
     const z = D.zoneOf(o.p[0], o.p[1]), u = D.toUTM(o.p[0], o.p[1], z);
     let k = 1, t = null;                                        // k corrects grid distance to ground distance
     for (let i = 0; i < 3; i++) {
@@ -432,7 +439,7 @@
   $('bgrid').addEventListener('click', () => { gridOn = !gridOn; store.set('grid', gridOn); $('bgrid').classList.toggle('on', gridOn); drawGrid(); });
 
   /* ---------- Instructions and limits: shown until acknowledged, and again when the text changes ---------- */
-  const INFO_VERSION = 3;
+  const INFO_VERSION = 4;
   function infoUi(first) { $('iok').textContent = first ? 'I understand' : 'Close'; $('info').classList.add('show'); $('info').scrollTop = 0; }
   $('binfo').addEventListener('click', () => infoUi(false));
   $('iok').addEventListener('click', () => { store.set('ack', INFO_VERSION); $('info').classList.remove('show'); });
@@ -454,7 +461,7 @@
   $('bgrid').classList.toggle('on', gridOn); datUi(); digUi(); gpsUi(); updateCentre(); drawGrid(); drawRoute();
 
   /* ---------- Version and updates ---------- */
-  const APP_VERSION = '2026-11-27.1';
+  const APP_VERSION = '2026-11-29.1';
   if ($('ver')) $('ver').textContent = 'Version ' + APP_VERSION;
   if ('serviceWorker' in navigator) {
     // When a new release takes over, reload once so page and scripts always come from the same release.

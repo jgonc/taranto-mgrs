@@ -22,9 +22,9 @@ GPS and installation only work when the app is served over HTTPS – opening `in
 - **Map: Street / Topo** (button under the top bar): switches the base map between the standard OpenStreetMap style and OpenTopoMap, which adds contour lines and hill shading. Topo tiles are native up to zoom 17; closer zooms are enlarged.
 - **Grid**: overlay on/off. Spacing adapts to zoom from 100 km to 10 m; heavier lines mark the next interval up.
 - Tap the map for a 10-figure reference and lat/long (when Route is off).
-- **Compass dial** (under the '?'): tap to start the phone compass; tap again while it runs for the settings, where you stop it and enter the magnetic declination for your area. The dial shows the heading of the top of the phone from magnetic north (M) and, once a declination is set, from grid north (G). The dialog also states the grid convergence at your position, which the app calculates. The app does not calculate declination: enter it from your map's margin or an official calculator.
+- **Compass dial** (under the '?'): tap to start the phone compass; tap again while it runs for details and to stop it. The dial shows the heading of the top of the phone from grid north (G) and magnetic north (M), and the needle points to true north. The line under the dial (M→G) is the correction applied. The app works it out itself: magnetic declination from the World Magnetic Model 2025 for the position (GPS fix, else map centre) and today's date, and grid convergence from the grid maths. An asterisk means a user-entered declination is overriding the model; an exclamation mark means the model has expired.
 - **Scale bar**: bottom left of the map.
-- **Route**: opens the route panel. '+ Polar' adds a waypoint at a bearing (grid, or magnetic once a declination is set) and ground distance from the last waypoint, or from your position if the route is empty. With a declination set, the route table shows a magnetic bearing beside each grid bearing. Add waypoints by tapping the map, with '+ Centre' (the crosshair position) or '+ Grids' (a typed list of references, one per line). Drag a waypoint to move it; 'Undo' removes the last; 'Clear' needs a second tap. The table gives each leg's distance and bearing and the running total. With two or more waypoints the top bar shows total distance and, with GPS on, distance left along the route and distance off it. The route is kept on the phone between sessions.
+- **Route**: opens the route panel. '+ Polar' adds a waypoint at a bearing (grid or magnetic) and ground distance from the last waypoint, or from your position if the route is empty. The route table shows a magnetic bearing beside each grid bearing. Add waypoints by tapping the map, with '+ Centre' (the crosshair position) or '+ Grids' (a typed list of references, one per line). Drag a waypoint to move it; 'Undo' removes the last; 'Clear' needs a second tap. The table gives each leg's distance and bearing and the running total. With two or more waypoints the top bar shows total distance and, with GPS on, distance left along the route and distance off it. The route is kept on the phone between sessions.
 
 ## Limits
 
@@ -32,14 +32,14 @@ GPS and installation only work when the app is served over HTTPS – opening `in
 - No offline map. Both map styles are loaded live from their providers and need a data connection. OpenStreetMap's tile usage policy states that offline use of its tile server is not permitted and prohibits any 'download for offline' feature; OpenTopoMap's terms have not been confirmed, so it is treated the same way. The app therefore stores no map tiles – only the browser's ordinary cache applies. Without signal the app still opens and shows grid, position and route over a blank or partial map.
 - Topo layer: OpenTopoMap is a volunteer-run service with no availability guarantee; contours come from SRTM satellite data (roughly 30 m ground resolution), so small terrain features and cliffs may not show. If it is down, switch back to Street.
 - No Norway/Svalbard zone exceptions and no polar (UPS) areas – irrelevant for Italy.
-- Route distances are straight-line legs on the WGS84 ellipsoid – no elevation, no path-following. Bearings are from **grid** north unless marked M; magnetic values depend entirely on the declination you entered.
+- Route distances are straight-line legs on the WGS84 ellipsoid – no elevation, no path-following. Bearings are from **grid** north unless marked M. Magnetic values use the World Magnetic Model 2025, which is valid until the end of 2029; after that `wmm.js` must be regenerated from the next model or the values drift. The model describes the Earth's main field only: local anomalies are not in it.
 - The phone compass is a rough check only: metal, magnets and poor calibration can put it out by 10° or more.
 - GPS accuracy is whatever the phone reports; a 10-figure read-out does not mean 1 m accuracy.
 - Open data only. Nothing in the app is site-specific.
 
 ## Files
 
-`index.html`, `app.js` (UI), `geo.js` (conversion maths), `sw.js` (keeps the app itself available without a connection; stores no map tiles), `manifest.webmanifest`, `icons/`, `vendor/` (Leaflet 1.9.4).
+`index.html`, `app.js` (UI), `geo.js` (conversion maths), `wmm.js` (magnetic declination; World Magnetic Model 2025, NOAA NCEI and British Geological Survey, https://doi.org/10.25921/aqfd-sd83), `sw.js` (keeps the app itself available without a connection; stores no map tiles), `manifest.webmanifest`, `icons/`, `vendor/` (Leaflet 1.9.4).
 
 ## Releasing a change
 
